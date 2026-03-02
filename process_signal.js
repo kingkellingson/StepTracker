@@ -1,4 +1,5 @@
 var chart;
+let previousMagnitude = 0;
 
 function incrementStepCount(){
   let stepElement = document.getElementById("num-steps");
@@ -22,14 +23,31 @@ function setupChart() {
 
   chart = new Chart(ctx, {
     type: 'line',
-    //TODO: set up dataset configuration. You might find it useful to set lineTension to 0, otherwise the graph will interpolate between data points.
     data: {
+      datasets: [{
+        label: 'Acceleration Magnitude',
+        borderColor: 'blue',
+        fill: false,
+        lineTension: 0,
+        data: []
+      }]
     },
     options: {
       scales: {
         xAxes: [{
           type: 'realtime',
-          pause: true
+          realtime: {
+            duration: 10000,     // show last 10 seconds
+            refresh: 50,         // refresh every 50ms
+            delay: 0,
+            pause: true
+          }
+        }],
+        yAxes: [{
+          ticks: {
+            suggestedMin: -5,
+            suggestedMax: 20
+          }
         }]
       }
     }
@@ -44,16 +62,48 @@ function showMotionData(event) {
   updateFieldIfNotNull('Gyroscope_z', event.rotationRate.alpha);
   updateFieldIfNotNull('Gyroscope_x', event.rotationRate.beta);
   updateFieldIfNotNull('Gyroscope_y', event.rotationRate.gamma);
+
   incrementEventCount();
 
+  let ax = event.acceleration.x;
+  let ay = event.acceleration.y;
+  let az = event.acceleration.z;
+
+  if (ax == null) {
+    updateFieldIfNotNull('last-magnitude', "Reading not available");
+    return;
+  }
+  let magnitude = Math.sqrt(ax*ax + ay*ay + az*az);
+  console.log(magnitude);
+  updateFieldIfNotNull('last-magnitude', magnitude);
   //TODO: update chart with data
+  chart.data.datasets[0].data.push({
+      x: Date.now(),
+      y: magnitude
+  });
 
   chart.update({preservation: true});
 }
 
 function countSteps(event) {
   //TODO: count steps. You will likely need to store previous values, you can do so in an array scoped outside of this function.
-  //call incrementStepCount() when a step is detected.
+  //   let ax = event.acceleration.x;
+  // let ay = event.acceleration.y;
+  // let az = event.acceleration.z;
+
+  // if (ax == null) return;
+
+  // let magnitude = Math.sqrt(ax*ax + ay*ay + az*az);
+  // console.log(magnitude);
+
+  // let lastStepTime = 0;
+  // let threshold = 1.2;  // temporary guess
+  // //call incrementStepCount() when a step is detected.
+  // let now = Date.now();
+  // if (magnitude > threshold && now - lastStepTime > 300) {
+  //   incrementStepCount();
+  //   lastStepTime = now;
+  // }
 }
 
 window.addEventListener('load', () => {
@@ -72,12 +122,14 @@ window.addEventListener('load', () => {
     }
     
     if (is_running){
+      console.log("Stopping data collection...");
       chart.options.scales.xAxes[0].realtime.pause = true;
       window.removeEventListener("devicemotion", showMotionData);
       window.removeEventListener("devicemotion", countSteps);
       start_button.innerHTML = "Start";
       is_running = false;
     } else{
+      console.log("Starting data collection...");
       chart.options.scales.xAxes[0].realtime.pause = false;
       window.addEventListener("devicemotion", showMotionData);
       window.addEventListener("devicemotion", countSteps);
